@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>네온 RPG - 프로토콜 오버로드</title>
+    <style>
+        :root {
+            --bg-main: #06090e;
+            --bg-card: #0b1118;
+            --bg-sidebar: #111822;
+            --border-color: #1f2d3d;
+            
+            /* 등급별 시그니처 네온 컬러 */
+            --rarity-common: #8b949e;
+            --rarity-uncommon: #2ed573;
+            --rarity-rare: #1e90ff;
+            --rarity-epic: #a55eea;
+            --rarity-legendary: #ff9f43;
+
+            --neon-gold: #ffa502;
+            --neon-red: #ff4757;
+            --text-color: #f0f6fc;
+            --text-muted: #6e7681;
+
+            /* 속성별 컬러 */
+            --elem-bio: #ff4757;
+            --elem-cyber: #1e90ff;
+            --elem-tech: #2ed573;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: '-apple-system', BlinkMacSystemFont, sans-serif; display: flex; height: 100vh; background-color: var(--bg-main); color: var(--text-color); overflow: hidden; }
+        
+        /* 사이드바 */
+        #sidebar { width: 20%; background: linear-gradient(180deg, var(--bg-sidebar) 0%, #080c12 100%); padding: 30px 20px; display: flex; flex-direction: column; gap: 15px; border-right: 1px solid var(--border-color); justify-content: space-between; box-shadow: 5px 0 25px rgba(0,0,0,0.7); z-index: 10; }
+        .sidebar-top { display: flex; flex-direction: column; gap: 10px; }
+        #sidebar h2 { text-align: center; margin-bottom: 20px; font-size: 1.4rem; font-weight: 900; color: var(--neon-gold); text-shadow: 0 0 15px rgba(255,165,2,0.4); letter-spacing: 2px; }
+        .menu-btn { width: 100%; padding: 13px; background-color: rgba(255,255,255,0.02); border: 1px solid var(--border-color); color: var(--text-color); cursor: pointer; border-radius: 10px; font-size: 0.9rem; transition: all 0.2s ease; font-weight: bold; text-align: left; padding-left: 15px; }
+        .menu-btn:hover { background-color: rgba(255,255,255,0.06); border-color: #344861; transform: translateX(4px); }
+        .menu-btn.active { background: linear-gradient(90deg, #ff4757 0%, #ff6b81 100%); border-color: #ff4757; color: white; box-shadow: 0 0 20px rgba(255, 71, 87, 0.4); }
+        .currency-info { background: rgba(0, 0, 0, 0.5); padding: 12px; border-radius: 10px; font-size: 0.9rem; color: #fff; border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 6px; }
+        .gold-txt { color: var(--neon-gold); font-weight: 800; }
+        .dna-txt { color: var(--rarity-epic); font-weight: 800; }
+
+        /* 메인 영역 */
+        #main-content { width: 80%; padding: 40px; overflow-y: auto; background: radial-gradient(circle at 50% 0%, #101926 0%, var(--bg-main) 75%); }
+        .screen { display: none; }
+        .screen.active { display: block; animation: fadeIn 0.35s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+        h3 { margin-bottom: 25px; border-bottom: 2px solid var(--border-color); padding-bottom: 12px; font-size: 1.6rem; font-weight: 800; display: flex; justify-content: space-between; align-items: center; }
+
+        /* 스테이지 레이아웃 */
+        .stage-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; margin-bottom: 30px; }
+        .stage-btn { padding: 20px 10px; background: linear-gradient(135deg, #1b5e20, #2ed573); border: none; color: white; border-radius: 12px; cursor: pointer; text-align: center; font-weight: 800; font-size: 1rem; transition: all 0.2s; border: 1px solid rgba(255,255,255,0.1); }
+        .stage-btn:hover:not(.locked) { transform: translateY(-3px); box-shadow: 0 6px 15px rgba(46, 213, 115, 0.3); }
+        .stage-btn.locked { background: #161f2b; color: #485260; border-color: #222f3e; cursor: not-allowed; opacity: 0.5; position: relative; }
+        .stage-btn.locked::after { content: "🔒"; position: absolute; top: 6px; right: 6px; font-size: 0.75rem; }
+
+        /* 속성 배지 */
+        .elem-badge { font-size: 0.75rem; padding: 1px 5px; border-radius: 4px; font-weight: bold; color: #fff; margin-left: 4px; }
+        .elem-BIO { background-color: var(--elem-bio); }
+        .elem-CYBER { background-color: var(--elem-cyber); }
+        .elem-TECH { background-color: var(--elem-tech); }
+
+        /* 전투 필드 */
+        #battle-screen { background-color: rgba(11, 17, 24, 0.9); padding: 25px; border-radius: 20px; border: 1px solid var(--border-color); box-shadow: 0 15px 40px rgba(0,0,0,0.8); }
+        .battle-field { display: flex; justify-content: space-between; margin-bottom: 20px; min-height: 310px; align-items: center; }
+        .team { display: flex; flex-direction: column; gap: 15px; width: 45%; }
+        
+        .unit-card { background: var(--bg-card); padding: 15px; border-radius: 14px; border: 1px solid var(--border-color); border-left: 6px solid #ccc; display: flex; flex-direction: column; gap: 6px; position: relative; overflow: hidden; transition: all 0.25s; }
+        .unit-card.rank-common { border-left-color: var(--rarity-common); }
+        .unit-card.rank-uncommon { border-left-color: var(--rarity-uncommon); }
+        .unit-card.rank-rare { border-left-color: var(--rarity-rare); border-color: rgba(30, 144, 255, 0.2); }
+        .unit-card.rank-epic { border-left-color: var(--rarity-epic); border-color: rgba(165, 94, 234, 0.3); }
+        .unit-card.rank-legendary { border-left-color: var(--rarity-legendary); border-color: rgba(255, 159, 67, 0.5); }
+        .unit-card.active-turn { border-color: var(--neon-gold) !important; transform: scale(1.03); box-shadow: 0 0 20px rgba(255, 165, 2, 0.4) !important; }
+        
+        .unit-name-row { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 0.95rem; }
+        .star-badge { color: #ffd32c; font-weight: 900; font-size: 0.8rem; background: rgba(255, 211, 44, 0.12); padding: 1px 5px; border-radius: 4px; border: 1px solid rgba(255, 211, 44, 0.25); }
+
+        /* 체력바 */
+        .hp-container { width: 100%; height: 14px; background-color: #141b24; border-radius: 6px; overflow: hidden; position: relative; }
+        .hp-bar-shadow { position: absolute; top: 0; left: 0; height: 100%; background-color: #fff; width: 100%; transition: width 0.3s ease; z-index: 1; }
+        .hp-bar-main { position: absolute; top: 0; left: 0; height: 100%; background: linear-gradient(90deg, #2ed573, #7bed9f); width: 100%; z-index: 2; }
+        .team-enemy .hp-bar-main { background: linear-gradient(90deg, #1e90ff, #70a1ff); }
+        .hp-text { position: absolute; width: 100%; text-align: center; font-size: 0.7rem; font-weight: 800; line-height: 14px; color: #fff; text-shadow: 1px 1px 1px #000; z-index: 3; }
+
+        /* 연출 레이어 공정 */
+        .skill-effect-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; opacity: 0; }
+        .skill-flash-burst { animation: burstAnim 0.4s ease-out forwards; }
+        .skill-flash-crit { animation: critAnim 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes burstAnim { 0% { opacity: 0; background: radial-gradient(circle, var(--neon-gold) 10%, transparent 60%); } 50% { opacity: 1; } 100% { opacity: 0; } }
+        @keyframes critAnim { 0% { opacity: 0; background: rgba(255, 71, 87, 0.6); transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1); } }
+        .skill-flash-heal { animation: healAnim 0.5s ease-out forwards; }
+        @keyframes healAnim { 0% { opacity: 0; background: linear-gradient(0deg, rgba(46,213,115,0.3) 0%, transparent 100%); transform: translateY(10px); } 100% { opacity: 0; transform: translateY(-10px); } }
+
+        .log-container { background: #06090d; border: 1px solid var(--border-color); border-radius: 12px; padding: 12px; height: 110px; overflow-y: auto; font-family: monospace; font-size: 0.8rem; display: flex; flex-direction: column; gap: 4px; }
+        .log-line { border-left: 3px solid #344861; padding-left: 6px; color: #cbd5e1; }
+        .turn-announcer { background: #06090d; padding: 12px; border-radius: 12px; border: 1px solid var(--border-color); text-align: center; font-size: 1.1rem; font-weight: 800; color: var(--neon-gold); margin-bottom: 15px; }
+
+        /* 배정 대형 포메이션 */
+        .character-setup { display: flex; gap: 20px; }
+        .character-list { background-color: var(--bg-card); padding: 20px; border-radius: 16px; width: 45%; border: 1px solid var(--border-color); }
+        .formation-grid { background-color: var(--bg-card); padding: 20px; border-radius: 16px; width: 55%; border: 1px solid var(--border-color); }
+        .char-item { padding: 12px; background-color: #111a24; margin-bottom: 8px; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; border: 2px solid transparent; }
+        .char-item.selected { border-color: var(--neon-gold); background-color: #162435; }
+        
+        .slot { background-color: #06090d; border: 2px dashed #22344a; padding: 15px; border-radius: 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; min-height: 85px; text-align: center; margin-bottom: 10px; position: relative; }
+        .slot.occupied { border-style: solid; border-color: var(--neon-red); background-color: #111924; }
+        .slot .slot-type { font-size: 0.75rem; color: #53657d; margin-bottom: 2px; font-weight: 800; }
+
+        /* 가챠 상점 구조 */
+        .shop-layout { display: flex; flex-direction: column; gap: 20px; }
+        .gacha-panel { background: linear-gradient(135deg, var(--bg-card) 0%, #0c1420 100%); border: 1px solid var(--border-color); padding: 30px; border-radius: 18px; text-align: center; }
+        .gacha-control-box { display: flex; justify-content: center; gap: 15px; margin-top: 20px; }
+        .gacha-btn { padding: 14px 28px; border: none; border-radius: 10px; font-weight: 900; font-size: 1rem; cursor: pointer; transition: all 0.2s; }
+        .gacha-btn.single { background: linear-gradient(135deg, #4b7bec, #3867d6); color: white; }
+        .gacha-btn.multi { background: linear-gradient(135deg, var(--neon-gold), #fa8231); color: black; }
+        .gacha-btn:hover { transform: translateY(-2px); filter: brightness(1.1); }
+        
+        .gacha-result-container { background: #06090d; border: 1px solid var(--border-color); padding: 20px; border-radius: 14px; min-height: 120px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; }
+        .result-card-anim { padding: 10px 14px; border-radius: 8px; font-weight: 800; border: 1px solid #333; text-align: center; min-width: 120px; background: #111823; }
+
+        .exchange-market { display: flex; gap: 15px; margin-top: 20px; justify-content: center; }
+        .market-item { background: #06090d; border: 1px solid var(--border-color); padding: 15px; border-radius: 10px; text-align: center; width: 45%; }
+
+        /* 오프라인 배너 */
+        .afk-banner { background: linear-gradient(90deg, #1e3799, #0c2461); padding: 12px 20px; border-radius: 12px; margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #1e272e; }
+        .afk-claim-btn { padding: 8px 16px; background: var(--neon-gold); border: none; font-weight: bold; border-radius: 6px; cursor: pointer; color: #000; }
+
+        /* 모달 세팅 */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 100; backdrop-filter: blur(4px); }
+        .modal-content { background-color: var(--bg-card); padding: 30px; border-radius: 20px; width: 420px; text-align: center; border: 1px solid var(--border-color); }
+        .modal-stats { text-align: left; background-color: #06090d; padding: 15px; border-radius: 12px; margin-bottom: 15px; line-height: 1.7; border: 1px solid var(--border-color); font-size: 0.9rem; }
+        
+        .gear-inventory-section { margin-top: 15px; border-top: 1px dashed var(--border-color); padding-top: 15px; text-align: left; }
+        .gear-slot-wrapper { display: flex; justify-content: space-around; margin-bottom: 12px; }
+        .gear-box-btn { padding: 8px; background: #111a24; border: 1px solid #22344a; border-radius: 6px; color: #fff; cursor: pointer; font-size: 0.8rem; width: 30%; text-align: center; }
+        .gear-box-btn.equipped { border-color: var(--neon-gold); color: var(--neon-gold); }
+
+        .levelup-btn { width: 100%; padding: 12px; background: linear-gradient(135deg, #d35400, #ff9f43); border: none; color: white; font-weight: bold; border-radius: 8px; cursor: pointer; margin-bottom: 6px; }
+        .reset-btn { width: 100%; padding: 8px; background: rgba(255, 71, 87, 0.15); border: 1px solid var(--neon-red); color: var(--neon-red); font-weight: bold; border-radius: 8px; cursor: pointer; margin-bottom: 12px; font-size: 0.85rem; }
+        .close-btn { background-color: #161f2b; border: 1px solid var(--border-color); color: #8b949e; width: 100%; padding: 8px; border-radius: 8px; cursor: pointer; }
+        
+        .rank-badge { font-size: 0.65rem; padding: 2px 5px; border-radius: 4px; font-weight: 900; color: #fff; text-transform: uppercase; }
+        .bg-common { background-color: var(--rarity-common); }
+        .bg-uncommon { background-color: var(--rarity-uncommon); }
+        .bg-rare { background-color: var(--rarity-rare); }
+        .bg-epic { background-color: var(--rarity-epic); }
+        .bg-legendary { background-color: var(--rarity-legendary); color: #000; }
+
+        .result-title { font-size: 2.2rem; font-weight: 900; margin-bottom: 15px; letter-spacing: 4px; text-transform: uppercase; }
+        .result-title.victory { color: var(--neon-gold); text-shadow: 0 0 20px rgba(255, 165, 2, 0.6); }
+        .result-title.defeat { color: var(--neon-red); text-shadow: 0 0 20px rgba(255, 71, 87, 0.6); }
+        .reward-box { background: #06090d; border: 1px dashed var(--border-color); border-radius: 12px; padding: 15px; margin: 20px 0; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+        .reward-item { display: flex; justify-content: space-between; align-items: center; font-size: 1rem; font-weight: bold; }
+
+        /* 시너지 현황판 */
+        .synergy-panel { display: flex; gap: 10px; margin-top: 10px; background: #06090d; padding: 10px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 0.8rem; }
+        .synergy-badge { padding: 4px 8px; border-radius: 4px; font-weight: bold; opacity: 0.4; background: #222; }
+        .synergy-badge.active { opacity: 1; box-shadow: 0 0 8px currentColor; }
+
+        .speed-control-bar { display: flex; gap: 8px; width: 100%; margin-bottom: 10px; }
+        .speed-btn { flex: 1; padding: 8px; background: #161f2b; border: 1px solid var(--border-color); color: #fff; border-radius: 6px; font-size: 0.8rem; font-weight: bold; cursor: pointer; }
+        .speed-btn.active { background: var(--rarity-rare); border-color: var(--rarity-rare); color: #fff; }
+
+        /* [신규 대형 UI 프로토콜] 고성능 그리드 디자인 */
+        .grid-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; }
+        .dashboard-card { background: var(--bg-card); border: 1px solid var(--border-color); padding: 20px; border-radius: 16px; }
+        .mission-row { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #06090d; border-radius: 10px; margin-bottom: 8px; border: 1px solid #141f2d; }
+        .mission-row.done { border-color: var(--rarity-uncommon); opacity: 0.7; }
+        
+        /* 컬렉션 도감 슬롯 */
+        .index-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-top: 15px; }
+        .index-slot { background: #06090d; border: 1px solid #1f2d3d; border-radius: 10px; padding: 12px; text-align: center; position: relative; opacity: 0.4; transition: all 0.3s; }
+        .index-slot.unlocked { opacity: 1; border-color: var(--neon-gold); box-shadow: inset 0 0 10px rgba(255,165,2,0.1); }
+    </style>
+</head>
+<body>
+
+    <nav id="sidebar">
+        <div class="sidebar-top">
+            <h2>NEON CORE</h2>
+            <button class="menu-btn active" onclick="switchScreen('play-screen')">🎮 작전 지휘소</button>
+            <button class="menu-btn" onclick="switchScreen('character-screen')">🛡️ 스쿼드 대형</button>
+            <button class="menu-btn" onclick="switchScreen('shop-screen')">💎 네트워크 암시장</button>
+            <button class="menu-btn" onclick="switchScreen('system-screen')">🎛️ 데이터 인덱스/미션</button>
+        </div>
+        <div class="currency-info">
+            <div>🪙 자산 코인: <span id="gold-display" class="gold-txt">3000</span></div>
+            <div>🧬 유전자 파편: <span id="dna-display" class="dna-txt">0</span></div>
+            <div style="font-size:0.75rem; border-top:1px dashed #22344a; padding-top:4px; margin-top:2px; color:var(--rarity-uncommon);">
+                📈 도감 화력 버프: <span id="mastery-atk-buff">0</span>%
+            </div>
+        </div>
+    </nav>
+
+    <main id="main-content">
+        
+        <div class="afk-banner">
+            <div>
+                <span style="font-weight: bold; color: #fff;">⏳ 백그라운드 가상 연산 가동 중</span><br>
+                <span style="font-size: 0.8rem; color: #cbd5e1;">누적 자산 연산량: <b id="afk-pending-gold" style="color: var(--neon-gold);">0</b> 코인</span>
+            </div>
+            <button class="afk-claim-btn" onclick="claimAfkRewards()">데이터 동기화 (확보)</button>
+        </div>
+
+        <!-- 1. 메인 플레이 화면 -->
+        <section id="play-screen" class="screen active">
+            <div class="grid-two-col">
+                <div class="dashboard-card">
+                    <h4 style="color:var(--neon-gold); margin-bottom:10px;">🛸 장기 비동기 요원 파견 시뮬레이터</h4>
+                    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:15px;">전투에 편성되지 않은 잔여 요원들을 암흑 서브넷으로 파견하여 안전하게 보상을 정산합니다.</p>
+                    <div id="dispatch-status-box" style="padding:15px; background:#06090d; border-radius:10px; text-align:center; font-weight:bold;">
+                        현재 대기 상태
+                    </div>
+                    <button class="levelup-btn" id="dispatch-action-btn" style="margin-top:12px; background:linear-gradient(135deg, #1e90ff, #5352ed);" onclick="handleDispatchSystem()">서브넷 파견 연산 시작 (30초)</button>
+                </div>
+                
+                <div class="dashboard-card">
+                    <h4 style="color:var(--rarity-epic); margin-bottom:10px;">🗼 넷스페이스 하이퍼 코어</h4>
+                    <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:12px;">진입 연산 깊이가 증가할수록 전술 가중치가 파괴적으로 증폭됩니다.</p>
+                    <div style="font-size:1.2rem; font-weight:900; color:#fff; margin-bottom:15px;">현재 심도: <span id="tower-floor-display" style="color:var(--rarity-epic);">1</span>F</div>
+                    <button class="stage-btn" style="background: linear-gradient(135deg, #6c5ce7, #a55eea); width: 100%; padding: 12px;" onclick="startBattle(true)">코어 레이어 강제 진입</button>
+                </div>
+            </div>
+
+            <h3>일반 보안 구역 프로토콜 해제</h3>
+            <div class="stage-container" id="stage-list"></div>
+        </section>
+
+        <!-- 2. 전투 화면 -->
+        <section id="battle-screen" class="screen">
+            <div class="speed-control-bar">
+                <button id="speed-btn-1" class="speed-btn active" onclick="setBattleSpeed(1)">1.0x 표준 속도</button>
+                <button id="speed-btn-3" class="speed-btn" onclick="setBattleSpeed(3)">3.0x 오버드라이브</button>
+                <button class="speed-btn" style="background: #b33939; border-color:#822727;" onclick="skipInstantBattle()">⚡ 하이퍼 압축 연산 스킵</button>
+            </div>
+
+            <div class="turn-announcer" id="turn-announcer">데이터 싱크 중...</div>
+            <div class="battle-field" id="battle-arena">
+                <div class="team team-player" id="player-team-field"></div>
+                <div style="font-size: 1.8rem; font-weight: 900; color: #1f2d3d; font-style: italic;">VS</div>
+                <div class="team team-enemy" id="enemy-team-field"></div>
+            </div>
+            <div class="log-container" id="battle-log-box"></div>
+            <div class="battle-actions" style="margin-top:20px; display:flex; gap:10px;">
+                <button class="menu-btn" id="next-turn-btn" style="background: linear-gradient(135deg, #ffa502, #ff7f50); color: #000; width: 50%; text-align: center; padding-left:0;" onclick="toggleAutoBattle()">자동 전투 시작</button>
+                <button class="menu-btn" id="leave-battle-btn" style="background-color: #161f2b; border-color: var(--border-color); width: 50%; text-align: center; padding-left:0;" onclick="cancelBattle()">작전 중단</button>
+            </div>
+        </section>
+
+        <!-- 3. 스쿼드 제어 대형 화면 -->
+        <section id="character-screen" class="screen">
+            <h3>스쿼드 구성 및 매트릭스 링크</h3>
+            <div class="character-setup">
+                <div class="character-list">
+                    <h4>확보한 요원 라이브러리 (<span id="inv-count-txt">0</span>)</h4>
+                    <div id="my-characters" style="margin-top: 15px;"></div>
+                </div>
+                <div class="formation-grid">
+                    <h4>액티브 전술 포메이션 배치</h4>
+                    
+                    <div class="synergy-panel" id="synergy-tracker">
+                        <div id="syn-BIO" class="synergy-badge" style="color:var(--elem-bio);">BIO 시너지</div>
+                        <div id="syn-CYBER" class="synergy-badge" style="color:var(--elem-cyber);">CYBER 시너지</div>
+                        <div id="syn-TECH" class="synergy-badge" style="color:var(--elem-tech);">TECH 시너지</div>
+                    </div>
+
+                    <div class="formation-slots" style="margin-top: 15px;">
+                        <div class="slot" id="slot-0" onclick="clickSlot(0)">
+                            <div class="slot-type">🛡️ FRONT LINE (전방 - 탱커 링크)</div>
+                            <div class="slot-content">비어있음</div>
+                        </div>
+                        <div class="slot" id="slot-1" onclick="clickSlot(1)">
+                            <div class="slot-type">⚔️ MID LINE (중방 - 딜러 링크)</div>
+                            <div class="slot-content">비어있음</div>
+                        </div>
+                        <div class="slot" id="slot-2" onclick="clickSlot(2)">
+                            <div class="slot-type">🔮 REAR LINE (후방 - 보조 링크)</div>
+                            <div class="slot-content">비어있음</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. 네트워크 암시장 (가챠) -->
+        <section id="shop-screen" class="screen">
+            <h3>네트워크 암시장 정보 교환소</h3>
+            <div class="shop-layout">
+                <div class="gacha-panel">
+                    <p style="font-size: 0.95rem; color: #cbd5e1; margin-bottom: 15px;">최고 등급 전설 요원 영입 시, 고유 시각 오버레이 아우라 데이터가 라이브러리에 연동됩니다.</p>
+                    <div class="gacha-result-container" id="gacha-result-board">
+                        <span style="color: var(--text-muted);">연산 명령을 대기 중입니다.</span>
+                    </div>
+                    <div class="gacha-control-box">
+                        <button class="gacha-btn single" onclick="performGacha(1)">1회 연결 (100 🪙)</button>
+                        <button class="gacha-btn multi" onclick="performGacha(10)">10회 고속 링크 (900 🪙)</button>
+                    </div>
+                </div>
+
+                <div class="gacha-panel" style="background: linear-gradient(135deg, #161224 0%, #0b0914 100%);">
+                    <h4>🧬 프로토콜 특수 교환소</h4>
+                    <div class="exchange-market">
+                        <div class="market-item">
+                            <h5 style="color:var(--rarity-legendary); margin-bottom:6px;">전설 확정 시드 소스</h5>
+                            <button class="afk-claim-btn" style="background:var(--rarity-epic); color:#fff; font-size:0.8rem;" onclick="buyMarketItem('legendary')">교환 (파편 15개)</button>
+                        </div>
+                        <div class="market-item">
+                            <h5 style="color:var(--neon-gold); margin-bottom:6px;">하이테크 웨어러블 박스</h5>
+                            <button class="afk-claim-btn" style="background:var(--neon-gold); font-size:0.8rem;" onclick="buyMarketItem('gear')">교환 (파편 5개)</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 5. [신규 대형 탭] 시스템 및 도감 수집실 -->
+        <section id="system-screen" class="screen">
+            <div class="grid-two-col">
+                <div class="dashboard-card">
+                    <h4 style="color:var(--neon-gold); margin-bottom:12px;">📊 일일 보안 시스템 우회 미션</h4>
+                    <div id="daily-missions-wrapper"></div>
+                </div>
+                <div class="dashboard-card">
+                    <h4 style="color:var(--rarity-rare); margin-bottom:4px;">🧬 요원 식별 인덱스 도감 컬렉션</h4>
+                    <p style="font-size:0.75rem; color:var(--text-muted); margin-bottom:12px;">새로운 요원의 이름을 식별할 때마다 네트워크 영구 동기화 버프(화력 +2%)가 영구 누적됩니다.</p>
+                    <div class="index-grid" id="encyclopedia-grid"></div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 상세 조절 모달 -->
+    <div class="modal" id="info-modal">
+        <div class="modal-content">
+            <h4 id="modal-char-name">AGENT ID</h4>
+            <div class="modal-stats">
+                <div>등급 및 속성: <span id="modal-char-rank" class="rank-badge"></span> <span id="modal-char-elem" class="elem-badge"></span></div>
+                <div>초월 매트릭스: <span id="modal-char-star" style="color:#ffd32c; font-weight:bold;">★+0</span></div>
+                <div>기동 수준(Level): <span style="color: var(--neon-gold); font-weight:bold;">Lv.<span id="modal-char-level">1</span></span></div>
+                <div>연산 화력(ATK): <span id="modal-char-atk" style="color: #ffda79;">10</span> <small id="modal-gear-atk-bonus" style="color:var(--rarity-uncommon);"></small></div>
+            </div>
+
+            <div class="gear-inventory-section">
+                <h5 style="margin-bottom:8px; font-size:0.85rem; color:var(--neon-gold);">🎛️ 하드웨어 기기 탈부착 슬롯</h5>
+                <div class="gear-slot-wrapper">
+                    <button class="gear-box-btn" id="gear-slot-weapon" onclick="toggleGearType('weapon')">⚔️ 무기 코어</button>
+                    <button class="gear-box-btn" id="gear-slot-armor" onclick="toggleGearType('armor')">🛡️ 방어 코어</button>
+                </div>
+            </div>
+
+            <button class="levelup-btn" style="margin-top:15px;" onclick="upgradeCharacter()">코어 오버클럭 가속 (<span id="modal-upgrade-cost">100</span> 🪙)</button>
+            <button class="reset-btn" onclick="resetCharacterLevel()">🧬 유전자 싱크로 초기화 (재화 100% 추출)</button>
+            <button class="close-btn" onclick="closeModal()">연결 스케줄 닫기</button>
+        </div>
+    </div>
+
+    <!-- 결과 정산 모달 -->
+    <div class="modal" id="result-modal">
+        <div class="modal-content" style="width: 480px;">
+            <div id="result-title-text" class="result-title">VICTORY</div>
+            <p id="result-subtitle" style="color: var(--text-muted); font-size: 0.9rem;">시뮬레이션 전술 정산 완료.</p>
+            <div class="reward-box" id="result-reward-content"></div>
+            <button class="levelup-btn" style="background: linear-gradient(135deg, #2ed573, #1e90ff);" onclick="closeResultModal()">보상 확보 후 이탈</button>
+        </div>
+    </div>
+
+    <script>
+        // 기본 요원 자산 데이터베이스
+        let myInventory = [
+            { id: 'init_0', name: '아이언 워리어', type: '탱커', rarity: '언커먼', element: 'BIO', level: 1, star: 0, baseHp: 190, hp: 190, maxHp: 190, baseAtk: 14, atk: 14, gear: { weapon: false, armor: false } },
+            { id: 'init_2', name: '팬텀 아처', type: '딜러', rarity: '언커먼', element: 'CYBER', level: 1, star: 0, baseHp: 110, hp: 110, maxHp: 110, baseAtk: 26, atk: 26, gear: { weapon: false, armor: false } },
+            { id: 'init_4', name: '사이버 메이지', type: '보조', rarity: '언커먼', element: 'TECH', level: 1, star: 0, baseHp: 100, hp: 100, maxHp: 100, baseAtk: 32, atk: 32, gear: { weapon: false, armor: false } }
+        ];
+
+        let myGears = { weaponCount: 1, armorCount: 1 };
+        
+        // [신규 자산 시스템 데이터 고도화] 고유 도감 컬렉션풀 및 미션 관리자 데이터
+        let unlockedDiscoveryNames = ['아이언 워리어', '팬텀 아처', '사이버 메이지'];
+        const totalDiscoveryPool = [
+            '아이언 워리어', '디펜스 드로이드', '철갑 가드', '오버로드 팔라딘', '티타늄 타이탄',
+            '팬텀 아처', '스나이퍼 거너', '플라즈마 체이서', '크림슨 스트라이커', '노바 도미네이터',
+            '사이버 메이지', '나노 프로토콜', '홀로그램 위저드', '앱솔루트 오라클', '싱귤래리티 위버'
+        ];
+
+        let dailyMissions = [
+            { id: 'm1', text: '인덱스 가챠 라인 1회 연결 주입', current: 0, target: 1, reward: 200, done: false, type: 'gacha' },
+            { id: 'm2', text: '작전 지역 에이전트 오버클럭 1회', current: 0, target: 1, reward: 300, done: false, type: 'upgrade' },
+            { id: 'm3', text: '보안 시뮬레이션 적 전멸 제거 1회', current: 0, target: 1, reward: 500, done: false, type: 'battle' }
+        ];
+
+        // 파견 임무 비동기 스케줄러 관리 변수
+        let dispatchState = { isActive: false, timeLeft: 0, timerId: null };
+
+        const rarityWeights = [
+            { key: '커먼', weight: 50, color: 'var(--rarity-common)' },
+            { key: '언커먼', weight: 35, color: 'var(--rarity-uncommon)' },
+            { key: '레어', weight: 11, color: 'var(--rarity-rare)' },
+            { key: '에픽', weight: 3.5, color: 'var(--rarity-epic)' },
+            { key: '전설', weight: 0.5, color: 'var(--rarity-legendary)' }
+        ];
+
+        const namePoolsByClass = {
+            '탱커': {
+                '커먼': { prefixes: ['불량품', '폐기된'], cores: ['가드', '드로이드'] },
+                '언커먼': { prefixes: ['철갑', '택티컬'], cores: ['워리어', '가드'] },
+                '레어': { prefixes: ['합금', '네온'], cores: ['인포서', '쉴더'] },
+                '에픽': { prefixes: ['오버로드', '티타늄'], cores: ['팔라딘', '뱅가드'] },
+                '전설': { prefixes: ['제네시스', '이모탈'], cores: ['타이탄', '코어'] }
+            },
+            '딜러': {
+                '커먼': { prefixes: ['고장난', '구형'], cores: ['돌격병', '총잡이'] },
+                '언커먼': { prefixes: ['정밀', '레이저'], cores: ['거너', '체이서'] },
+                '레어': { prefixes: ['코발트', '볼트'], cores: ['아처', '런처'] },
+                '에픽': { prefixes: ['나이트메어', '크림슨'], cores: ['스트라이커', '슬레이어'] },
+                '전설': { prefixes: ['노바', '인피니트'], cores: ['도미네이터', '바하무트'] }
+            },
+            '보조': {
+                '커먼': { prefixes: ['보조용', '간이형'], cores: ['인포머', '스캐너'] },
+                '언커먼': { prefixes: ['매트릭스', '나노'], cores: ['리서처', '프로토콜'] },
+                '레어': { prefixes: ['홀로그램', '양자'], cores: ['메이지', '위저드'] },
+                '에픽': { prefixes: ['크로노스', '엔젤'], cores: ['오라클', '프리스트'] },
+                '전설': { prefixes: ['제우스', '싱귤래리티'], cores: ['세이버', '위버'] }
+            }
+        };
+
+        const elementsByClass = { '탱커': ['BIO', 'CYBER'], '딜러': ['CYBER', 'TECH'], '보조': ['TECH', 'BIO'] };
+        const classTypes = ['탱커', '딜러', '보조'];
+
+        let formation = [null, null, null]; 
+        let selectedCharId = null;
+        let currentInfoCharId = null;
+        
+        let userGold = 3000;
+        let userDna = 0; 
+        let clearedStage = 0; 
+        let currentTowerFloor = 1; 
+        let isTowerBattle = false;
+
+        let autoBattleInterval = null;
+        let isAutoPlaying = false;
+        let afkPendingGold = 0;
+        let battleSpeedMs = 800; 
+
+        let currentBattle = { playerTeam: [], enemyTeam: [], turnCount: 1, turnOrder: [], currentOrderIndex: 0 };
+        const slotRecommendedType = ['탱커', '딜러', '보조'];
+
+        // 상성 계수 공식
+        function getElementMultiplier(attacker, defender) {
+            if (attacker === 'BIO' && defender === 'CYBER') return 1.3;
+            if (attacker === 'CYBER' && defender === 'TECH') return 1.3;
+            if (attacker === 'TECH' && defender === 'BIO') return 1.3;
+            if (attacker === defender) return 1.0;
+            return 0.85;
+        }
+
+        // 도감 수집 화력 버프 배율 구하기 (식별된 고유 요원당 전역 대미지 +2% 복리 가산 보충 시스템)
+        function getMasteryAtkMultiplier() {
+            return 1 + (unlockedDiscoveryNames.length * 0.02);
+        }
+
+        function switchScreen(screenId) {
+            if(screenId !== 'battle-screen') stopAutoBattle();
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('#sidebar .menu-btn').forEach(b => b.classList.remove('active'));
+            
+            document.getElementById(screenId).classList.add('active');
+            
+            // 사이드바 버튼 활성화 인덱싱 링크 매칭 제어
+            let idx = 0;
+            if(screenId === 'character-screen') idx = 1;
+            else if(screenId === 'shop-screen') idx = 2;
+            else if(screenId === 'system-screen') idx = 3;
+            document.querySelectorAll('#sidebar .menu-btn')[idx].classList.add('active');
+
+            if(screenId === 'character-screen') { selectedCharId = null; renderCharacterScreen(); }
+            if(screenId === 'system-screen') { renderSystemDashboard(); }
+            if(screenId === 'play-screen') { updateDispatchVisualUI(); }
+        }
+
+        function updateCurrencyUI() { 
+            document.getElementById('gold-display').innerText = userGold; 
+            document.getElementById('dna-display').innerText = userDna;
+            document.getElementById('mastery-atk-buff').innerText = Math.round((getMasteryAtkMultiplier() - 1) * 100);
+        }
+
+        // 미션 추적 핸들러 공정
+        function triggerMissionProgress(type, amount = 1) {
+            dailyMissions.forEach(m => {
+                if(m.type === type && !m.done) {
+                    m.current += amount;
+                    if(m.current >= m.target) {
+                        m.current = m.target;
+                    }
+                }
+            });
+        }
+
+        function addLog(message, color = "#cbd5e1") {
+            const logBox = document.getElementById('battle-log-box');
+            if(!logBox) return;
+            const logLine = document.createElement('div');
+            logLine.className = 'log-line';
+            logLine.style.color = color;
+            logLine.style.borderColor = color;
+            logLine.innerHTML = `[T-${currentBattle.turnCount}] ${message}`;
+            logBox.appendChild(logLine);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function renderStageList() {
+            const container = document.getElementById('stage-list');
+            if(!container) return;
+            container.innerHTML = '';
+            for(let i = 1; i <= 20; i++) {
+                const btn = document.createElement('button');
+                const isLocked = i > (clearedStage + 1);
+                if(isLocked) {
+                    btn.className = 'stage-btn locked';
+                    btn.innerText = `구역 1 - ${i}`;
+                    btn.onclick = () => alert('이전 보안 구역 프로토콜 장벽을 먼저 해제해야 합니다.');
+                } else {
+                    btn.className = 'stage-btn';
+                    btn.innerText = `구역 1 - ${i}`;
+                    btn.onclick = () => { isTowerBattle = false; startBattle(i); };
+                }
+                container.appendChild(btn);
+            }
+            document.getElementById('tower-floor-display').innerText = currentTowerFloor;
+        }
+
+        // [방치형 파견 알고리즘 코어 로직 제어 프로토콜]
+        function handleDispatchSystem() {
+            if(dispatchState.isActive) {
+                alert("이미 암흑 서브넷에 가상화 요원 파견 시뮬레이션이 기동 중입니다.");
+                return;
+            }
+            
+            // 미편성 대기중인 가용 잔여 풀 확보 여부 체크 검증 가이드라인
+            let activeIds = formation.filter(f => f !== null).map(f => f.id);
+            let benchUnits = myInventory.filter(c => !activeIds.includes(c.id));
+            if(benchUnits.length === 0) {
+                alert("파견 연산에 투입할 수 있는 스쿼드 미편성 예비 대기 요원이 없습니다.");
+                return;
+            }
+
+            dispatchState.isActive = true;
+            dispatchState.timeLeft = 30; // 30초 고속 탐색 연산 세팅
+
+            dispatchState.timerId = setInterval(() => {
+                dispatchState.timeLeft--;
+                updateDispatchVisualUI();
+
+                if(dispatchState.timeLeft <= 0) {
+                    clearInterval(dispatchState.timerId);
+                    dispatchState.isActive = false;
+                    dispatchState.timerId = null;
+
+                    // 파견 보상 대량 정산 연산 처리 후 가산
+                    let dispatchRewardGold = 600 + (benchUnits.length * 150);
+                    userGold += dispatchRewardGold;
+                    updateCurrencyUI();
+                    alert(`🛸 파견 정산 완료! 서브넷 데이터 레이어를 가로채 총 [${dispatchRewardGold} 코인]의 우회 자산을 확보했습니다.`);
+                    updateDispatchVisualUI();
+                }
+            }, 1000);
+
+            updateDispatchVisualUI();
+        }
+
+        function updateDispatchVisualUI() {
+            const box = document.getElementById('dispatch-status-box');
+            const btn = document.getElementById('dispatch-action-btn');
+            if(!box || !btn) return;
+
+            if(dispatchState.isActive) {
+                box.style.color = "var(--neon-gold)";
+                box.innerHTML = `📡 양자 암호 해독 분석 중... 대기 시간: ${dispatchState.timeLeft}초`;
+                btn.disabled = true;
+                btn.style.opacity = "0.5";
+            } else {
+                let activeIds = formation.filter(f => f !== null).map(f => f.id);
+                let benchCount = myInventory.filter(c => !activeIds.includes(c.id)).length;
+                box.style.color = "var(--rarity-uncommon)";
+                box.innerHTML = `✅ 파견 가용 예비 요원 데이터: ${benchCount}명 대기 중`;
+                btn.disabled = false;
+                btn.style.opacity = "1";
+            }
+        }
+
+        function performGacha(count) {
+            const cost = count === 10 ? 900 : 100;
+            if (userGold < cost) { alert('코인이 부족합니다.'); return; }
+
+            userGold -= cost;
+            triggerMissionProgress('gacha', count);
+            updateCurrencyUI();
+
+            const board = document.getElementById('gacha-result-board');
+            board.innerHTML = '';
+
+            for(let i=0; i<count; i++) {
+                let rand = Math.random() * 100;
+                let selectedRarity = '커먼';
+                let accum = 0;
+                for(let w of rarityWeights) {
+                    accum += w.weight;
+                    if(rand <= accum) { selectedRarity = w.key; break; }
+                }
+
+                const finalType = classTypes[Math.floor(Math.random() * classTypes.length)];
+                const classPool = namePoolsByClass[finalType][selectedRarity];
+                const finalName = classPool.prefixes[Math.floor(Math.random() * classPool.prefixes.length)] + " " + classPool.cores[Math.floor(Math.random() * classPool.cores.length)];
+                
+                // 고유 식별 명칭 도감 매트릭스 첫 등록 검증 개시 함수 호출 연동 분기
+                if(!unlockedDiscoveryNames.includes(finalName)) {
+                    unlockedDiscoveryNames.push(finalName);
+                }
+
+                const availableElems = elementsByClass[finalType];
+                const finalElem = availableElems[Math.floor(Math.random() * availableElems.length)];
+
+                let existingAgent = myInventory.find(c => c.name === finalName && c.rarity === selectedRarity);
+
+                if (existingAgent) {
+                    if (existingAgent.star < 10) {
+                        existingAgent.star += 1;
+                        recalculateStats(existingAgent);
+
+                        const item = document.createElement('div');
+                        item.className = 'result-card-anim';
+                        item.style.borderColor = "#ffd32c";
+                        item.innerHTML = `
+                            <div style="font-size:0.7rem; color:#ffd32c; font-weight:900;">데이터 융합</div>
+                            <div style="color:#fff; margin:2px 0; font-size:0.85rem;">${existingAgent.name}</div>
+                            <div style="font-size:0.75rem; color:#ffd32c; font-weight:bold;">★+${existingAgent.star} 증폭</div>
+                        `;
+                        board.appendChild(item);
+                    } else {
+                        userDna += 1;
+                        const item = document.createElement('div');
+                        item.className = 'result-card-anim';
+                        item.style.borderColor = "var(--rarity-epic)";
+                        item.innerHTML = `
+                            <div style="font-size:0.7rem; color:var(--rarity-epic); font-weight:900;">코드 한계 돌파</div>
+                            <div style="color:#fff; margin:2px 0; font-size:0.85rem;">${existingAgent.name}</div>
+                            <div style="font-size:0.7rem; color:var(--rarity-epic);">🧬 파편 1개 보정</div>
+                        `;
+                        board.appendChild(item);
+                    }
+                } else {
+                    let rarityMod = 1.0;
+                    if(selectedRarity === '언커먼') rarityMod = 1.15;
+                    else if(selectedRarity === '레어') rarityMod = 1.35;
+                    else if(selectedRarity === '에픽') rarityMod = 1.65;
+                    else if(selectedRarity === '전설') rarityMod = 2.15;
+
+                    let calcBaseHp = finalType === '탱커' ? 195 : (finalType === '딜러' ? 110 : 100);
+                    let calcBaseAtk = finalType === '탱커' ? 12 : (finalType === '딜러' ? 26 : 31);
+
+                    let initialHp = Math.round(calcBaseHp * rarityMod);
+                    let initialAtk = Math.round(calcBaseAtk * rarityMod);
+
+                    const newAgent = {
+                        id: 'gacha_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+                        name: finalName, type: finalType, rarity: selectedRarity, element: finalElem, level: 1, star: 0,
+                        baseHp: initialHp, hp: initialHp, maxHp: initialHp, baseAtk: initialAtk, atk: initialAtk,
+                        gear: { weapon: false, armor: false }
+                    };
+
+                    myInventory.push(newAgent);
+
+                    const item = document.createElement('div');
+                    item.className = 'result-card-anim';
+                    let rColor = rarityWeights.find(w => w.key === selectedRarity).color;
+                    item.style.borderColor = rColor;
+                    
+                    // 전설 등급 소환 시 특수 백플래시 아우라 네온 스타일 동적 배정 추가 가이드라인
+                    if(selectedRarity === '전설') {
+                        item.style.boxShadow = "0 0 15px var(--rarity-legendary)";
+                    }
+
+                    item.innerHTML = `
+                        <div style="font-size:0.7rem; color:${rColor}; font-weight:900;">${selectedRarity} [${finalType}]</div>
+                        <div style="color:#fff; margin:2px 0; font-size:0.85rem;">${newAgent.name}</div>
+                        <div style="font-size:0.7rem; color:var(--text-muted);">[${finalElem}] 등록</div>
+                    `;
+                    board.appendChild(item);
+                }
+            }
+            syncFormationPointers();
+            updateCurrencyUI();
+        }
+
+        function recalculateStats(char) {
+            let rarityMod = 1.0;
+            if(char.rarity === '언커먼') rarityMod = 1.15;
+            else if(char.rarity === '레어') rarityMod = 1.35;
+            else if(char.rarity === '에픽') rarityMod = 1.65;
+            else if(char.rarity === '전설') rarityMod = 2.15;
+
+            let calcBaseHp = char.type === '탱커' ? 195 : (char.type === '딜러' ? 110 : 100);
+            let calcBaseAtk = char.type === '탱커' ? 12 : (char.type === '딜러' ? 26 : 31);
+
+            char.baseHp = Math.round(calcBaseHp * rarityMod);
+            char.baseAtk = Math.round(calcBaseAtk * rarityMod);
+
+            char.maxHp = Math.round(char.baseHp * (1 + (char.star * 0.2)) * Math.pow(1.12, char.level - 1));
+            char.hp = char.maxHp;
+            char.atk = Math.round(char.baseAtk * (1 + (char.star * 0.2)) * Math.pow(1.12, char.level - 1));
+        }
+
+        function buyMarketItem(itemType) {
+            if(itemType === 'legendary') {
+                if(userDna < 15) { alert('유전자 파편 자산이 모자랍니다.'); return; }
+                userDna -= 15;
+                
+                const fType = classTypes[Math.floor(Math.random() * classTypes.length)];
+                const classPool = namePoolsByClass[fType]['전설'];
+                const fName = "제네시스 " + classPool.cores[Math.floor(Math.random() * classPool.cores.length)];
+                const availableElems = elementsByClass[fType];
+                const fElem = availableElems[Math.floor(Math.random() * availableElems.length)];
+                
+                if(!unlockedDiscoveryNames.includes(fName)) unlockedDiscoveryNames.push(fName);
+
+                let initialHp = Math.round((fType === '탱커' ? 195 : 110) * 2.15);
+                let initialAtk = Math.round((fType === '탱커' ? 12 : 26) * 2.15);
+
+                myInventory.push({
+                    id: 'shop_' + Date.now(), name: fName, type: fType, rarity: '전설', element: fElem, level: 1, star: 0,
+                    baseHp: initialHp, hp: initialHp, maxHp: initialHp, baseAtk: initialAtk, atk: initialAtk, gear: { weapon: false, armor: false }
+                });
+                alert(`🧬 프로토콜 강제 연동 성공! 전설 요원 [${fName}]을 암시장에서 확보했습니다.`);
+            } else if(itemType === 'gear') {
+                if(userDna < 5) { alert('유전자 파편이 부족합니다.'); return; }
+                userDna -= 5;
+                if(Math.random() > 0.5) { myGears.weaponCount++; alert('⚔️ 하이테크 공격용 플러그인 무기가 하드웨어 창고에 복사되었습니다.'); }
+                else { myGears.armorCount++; alert('🛡️ 나노 구조형 전술 외갑 장비가 추가되었습니다.'); }
+            }
+            updateCurrencyUI();
+        }
+
+        // 백그라운드 방치형 리소스 가상 연산 루프 체인
+        setInterval(() => {
+            let yieldSpeed = 2 + clearedStage * 1;
+            afkPendingGold += yieldSpeed;
+            const pendingTxt = document.getElementById('afk-pending-gold');
+            if(pendingTxt) pendingTxt.innerText = afkPendingGold;
+        }, 1000);
+
+        function claimAfkRewards() {
+            if(afkPendingGold <= 0) return;
+            userGold += afkPendingGold;
+            alert(`💾 데이터 동기화 완료! 백그라운드 방치 축적 보상 +${afkPendingGold} 코인을 흡수했습니다.`);
+            afkPendingGold = 0;
+            updateCurrencyUI();
+        }
+
+        function syncFormationPointers() {
+            for(let i=0; i<3; i++) {
+                if(formation[i]) {
+                    formation[i] = myInventory.find(c => c.id === formation[i].id) || null;
+                }
+            }
+        }
+
+        function getRankClass(rarity) {
+            if(rarity === '커먼') return 'rank-common'; if(rarity === '언커먼') return 'rank-uncommon';
+            if(rarity === '레어') return 'rank-rare'; if(rarity === '에픽') return 'rank-epic';
+            if(rarity === '전설') return 'rank-legendary'; return '';
+        }
+        function getRankBgClass(rarity) {
+            if(rarity === '커먼') return 'bg-common'; if(rarity === '언커먼') return 'bg-uncommon';
+            if(rarity === '레어') return 'bg-rare'; if(rarity === '에픽') return 'bg-epic';
+            if(rarity === '전설') return 'bg-legendary'; return '';
+        }
+
+        function checkSquadSynergy() {
+            const counts = { BIO: 0, CYBER: 0, TECH: 0 };
+            formation.forEach(char => { if(char) counts[char.element]++; });
+
+            document.querySelectorAll('.synergy-badge').forEach(b => b.classList.remove('active'));
+
+            let activeSynergies = [];
+            for (let elem in counts) {
+                const badge = document.getElementById(`syn-${elem}`);
+                if(!badge) continue;
+                if (counts[elem] >= 2) {
+                    badge.classList.add('active');
+                    badge.innerText = `${elem} 링크 활성 (피해 +15%)`;
+                    activeSynergies.push(elem);
+                } else {
+                    badge.innerText = `${elem} 매트릭스`;
+                }
+            }
+            return activeSynergies;
+        }
+
+        function renderCharacterScreen() {
+            const listEl = document.getElementById('my-characters');
+            if(!listEl) return;
+            listEl.innerHTML = '';
+            document.getElementById('inv-count-txt').innerText = myInventory.length;
+
+            myInventory.forEach(char => {
+                const isSelected = selectedCharId === char.id;
+                const item = document.createElement('div');
+                item.className = `char-item ${isSelected ? 'selected' : ''}`;
+                let starDisplay = char.star > 0 ? `<span class="star-badge">★+${char.star}</span>` : '';
+                
+                let wIndicator = char.gear.weapon ? '⚔️' : '';
+                let aIndicator = char.gear.armor ? '🛡️' : '';
+
+                item.innerHTML = `
+                    <div onclick="selectCharacter('${char.id}')" style="flex: 1; display:flex; justify-content:space-between; align-items:center; padding-right:10px;">
+                        <div>
+                            <span class="rank-badge ${getRankBgClass(char.rarity)}">${char.rarity}</span>
+                            <span class="elem-badge elem-${char.element}">${char.element}</span>
+                            <b style="color:${char.rarity==='전설'?'var(--neon-gold)': '#fff'}; margin-left:4px;">${char.name}</b>${starDisplay}
+                            <span style="font-size:0.75rem; color:var(--neon-gold); margin-left:4px;">[${char.type}] ${wIndicator}${aIndicator}</span>
+                        </div>
+                        <span style="font-weight:bold; font-size:0.85rem; color:#8b949e">Lv.${char.level}</span>
+                    </div>
+                    <button style="padding:4px 8px; background:#1f2d3d; border:1px solid var(--border-color); color:#fff; border-radius:6px; cursor:pointer; font-size:0.75rem;" onclick="openModal('${char.id}'); event.stopPropagation();">관리</button>
+                `;
+                listEl.appendChild(item);
+            });
+
+            for(let i = 0; i < 3; i++) {
+                const slotEl = document.getElementById(`slot-${i}`);
+                if(!slotEl) continue;
+                const slotContent = slotEl.querySelector('.slot-content');
+                const oldBonus = slotEl.querySelector('.slot-bonus');
+                if(oldBonus) oldBonus.remove();
+
+                if(formation[i]) {
+                    slotEl.className = 'slot occupied';
+                    let starLabel = formation[i].star > 0 ? ` <span class="star-badge">★+${formation[i].star}</span>` : '';
+                    slotContent.innerHTML = `
+                        <span class="rank-badge ${getRankBgClass(formation[i].rarity)}">${formation[i].rarity}</span>
+                        <span class="elem-badge elem-${formation[i].element}">${formation[i].element}</span><br>
+                        <b>${formation[i].name}</b> (${formation[i].type})${starLabel}
+                    `;
+                    if(formation[i].type === slotRecommendedType[i]) {
+                        const bonusDiv = document.createElement('div');
+                        bonusDiv.className = 'slot-bonus';
+                        bonusDiv.style.fontSize = "0.7rem";
+                        bonusDiv.style.color = "var(--rarity-uncommon)";
+                        bonusDiv.innerText = '✓ 특화 포지션 싱크링크 결합 연산 (+5%)';
+                        slotEl.appendChild(bonusDiv);
+                    }
+                } else {
+                    slotEl.className = 'slot';
+                    slotContent.innerText = '비어있음';
+                }
+            }
+            checkSquadSynergy();
+        }
+
+        function selectCharacter(charId) {
+            const placedIndex = formation.findIndex(f => f && f.id === charId);
+            if(placedIndex !== -1) { formation[placedIndex] = null; selectedCharId = null; renderCharacterScreen(); return; }
+            selectedCharId = charId;
+            renderCharacterScreen();
+        }
+
+        function clickSlot(slotIndex) {
+            if (!selectedCharId) {
+                if(formation[slotIndex]) { formation[slotIndex] = null; renderCharacterScreen(); }
+                return;
+            }
+            formation[slotIndex] = myInventory.find(c => c.id === selectedCharId);
+            selectedCharId = null;
+            renderCharacterScreen();
+        }
+
+        function openModal(charId) {
+            currentInfoCharId = charId;
+            const char = myInventory.find(c => c.id === charId);
+            
+            document.getElementById('modal-char-name').innerText = char.name;
+            document.getElementById('modal-char-level').innerText = char.level;
+            
+            let gearAtk = char.gear.weapon ? 15 : 0;
+            if(char.gear.weapon && char.gear.armor) { gearAtk += 10; }
+
+            document.getElementById('modal-char-atk').innerText = char.atk;
+            document.getElementById('modal-gear-atk-bonus').innerText = gearAtk > 0 ? ` (+${gearAtk})` : '';
+            document.getElementById('modal-char-star').innerText = `★+${char.star} 하드웨어 인덱스 상태`;
+            
+            const badge = document.getElementById('modal-char-rank');
+            badge.innerText = char.rarity; badge.className = `rank-badge ${getRankBgClass(char.rarity)}`;
+
+            const eBadge = document.getElementById('modal-char-elem');
+            eBadge.innerText = char.element; eBadge.className = `elem-badge elem-${char.element}`;
+
+            const wBtn = document.getElementById('gear-slot-weapon');
+            wBtn.innerText = char.gear.weapon ? "⚔️ 무기 실장 해제" : `⚔️ 무기 장착 (가용:${myGears.weaponCount})`;
+            wBtn.className = char.gear.weapon ? "gear-box-btn equipped" : "gear-box-btn";
+
+            const aBtn = document.getElementById('gear-slot-armor');
+            aBtn.innerText = char.gear.armor ? "🛡️ 방어구 실장 해제" : `🛡️ 방어구 장착 (가용:${myGears.armorCount})`;
+            aBtn.className = char.gear.armor ? "gear-box-btn equipped" : "gear-box-btn";
+
+            document.getElementById('modal-upgrade-cost').innerText = char.level * 100;
+            document.getElementById('info-modal').style.display = 'flex';
+        }
+
+        function resetCharacterLevel() {
+            if(!currentInfoCharId) return;
+            const char = myInventory.find(c => c.id === currentInfoCharId);
+            if(char.level <= 1) { alert("기본 상태입니다."); return; }
+
+            let totalRefund = 0;
+            for(let lv = 1; lv < char.level; lv++) { totalRefund += (lv * 100); }
+
+            if(confirm(`요원의 레벨 코어를 Lv.1로 세트 다운하고 초기화 파편 코인 [${totalRefund}] 자산을 추출 복구하시겠습니까?`)) {
+                char.level = 1;
+                recalculateStats(char);
+                userGold += totalRefund;
+                updateCurrencyUI();
+                openModal(char.id);
+            }
+        }
+
+        function toggleGearType(gType) {
+            if(!currentInfoCharId) return;
+            const char = myInventory.find(c => c.id === currentInfoCharId);
+            if(gType === 'weapon') {
+                if(char.gear.weapon) { char.gear.weapon = false; myGears.weaponCount++; } 
+                else {
+                    if(myGears.weaponCount <= 0) { alert('코어 자고 가용 무기 장비가 없습니다.'); return; }
+                    char.gear.weapon = true; myGears.weaponCount--;
+                }
+            } else {
+                if(char.gear.armor) { char.gear.armor = false; myGears.armorCount++; } 
+                else {
+                    if(myGears.armorCount <= 0) { alert('코어 창고 가용 장갑 파편 장비가 부족합니다.'); return; }
+                    char.gear.armor = true; myGears.armorCount--;
+                }
+            }
+            openModal(char.id);
+        }
+
+        function closeModal() { document.getElementById('info-modal').style.display = 'none'; currentInfoCharId = null; renderCharacterScreen(); }
+
+        function upgradeCharacter() {
+            if(!currentInfoCharId) return;
+            const char = myInventory.find(c => c.id === currentInfoCharId);
+            const cost = char.level * 100;
+            if(userGold < cost) { alert('코인이 부족합니다.'); return; }
+
+            userGold -= cost; char.level += 1;
+            recalculateStats(char);
+            triggerMissionProgress('upgrade');
+            updateCurrencyUI(); openModal(char.id);
+        }
+
+        // [신규 대형 서브 시스템 렌더러 - 일일 미션 및 도감 관리실 부품]
+        function renderSystemDashboard() {
+            const wrapper = document.getElementById('daily-missions-wrapper');
+            const grid = document.getElementById('encyclopedia-grid');
+            if(!wrapper || !grid) return;
+
+            // 미션 드로잉 패널 공정
+            wrapper.innerHTML = '';
+            dailyMissions.forEach(m => {
+                const div = document.createElement('div');
+                div.className = `mission-row ${m.done ? 'done' : ''}`;
+                
+                let actionBtnHTML = m.done 
+                    ? `<span style="color:var(--rarity-uncommon); font-weight:bold;">완료됨</span>`
+                    : (m.current >= m.target 
+                        ? `<button class="afk-claim-btn" style="padding:4px 10px; font-size:0.75rem;" onclick="claimMissionReward('${m.id}')">보상 수령</button>`
+                        : `<span style="font-size:0.8rem; color:var(--text-muted);">${m.current}/${m.target}</span>`
+                      );
+
+                div.innerHTML = `
+                    <div>
+                        <div style="font-size:0.85rem; font-weight:bold; color:#fff;">${m.text}</div>
+                        <div style="font-size:0.75rem; color:var(--neon-gold);">보상: 🪙 ${m.reward} 코인</div>
+                    </div>
+                    <div>${actionBtnHTML}</div>
+                `;
+                wrapper.appendChild(div);
+            });
+
+            // 수집 도감 카드 컴포넌트 팩토리 가동
+            grid.innerHTML = '';
+            totalDiscoveryPool.forEach(name => {
+                const isUnlocked = unlockedDiscoveryNames.includes(name);
+                const slot = document.createElement('div');
+                slot.className = `index-slot ${isUnlocked ? 'unlocked' : ''}`;
+                slot.innerHTML = `
+                    <div style="font-size:0.75rem; font-weight:bold; color:${isUnlocked ? '#fff' : '#444'}">${name}</div>
+                    <div style="font-size:0.65rem; color:${isUnlocked ? 'var(--neon-gold)' : '#333'}">${isUnlocked ? '식별 완료' : '🔒 미확인 데이터'}</div>
+                `;
+                grid.appendChild(slot);
+            });
+        }
+
+        function claimMissionReward(id) {
+            const m = dailyMissions.find(x => x.id === id);
+            if(m && m.current >= m.target && !m.done) {
+                m.done = true;
+                userGold += m.reward;
+                updateCurrencyUI();
+                alert(`🪙 미션 데이터 우회 성공! 보상 [${m.reward} 코인]이 주입되었습니다.`);
+                renderSystemDashboard();
+            }
+        }
+
+        function triggerSkillVisualEffect(targetInstanceId, effectClassName) {
+            const layer = document.getElementById(`fx-layer-${targetInstanceId}`);
+            if(!layer) return;
+            layer.className = "skill-effect-layer " + effectClassName;
+            setTimeout(() => { layer.className = "skill-effect-layer"; }, 300);
+        }
+
+        function setBattleSpeed(speed) {
+            document.querySelectorAll('.speed-btn').forEach(b => b.classList.remove('active'));
+            if(speed === 1) {
+                battleSpeedMs = 800;
+                document.getElementById('speed-btn-1').classList.add('active');
+            } else {
+                battleSpeedMs = 200; 
+                document.getElementById('speed-btn-3').classList.add('active');
+            }
+            if(isAutoPlaying) {
+                clearInterval(autoBattleInterval);
+                autoBattleInterval = setInterval(executeTurn, battleSpeedMs);
+            }
+        }
+
+        function toggleAutoBattle() {
+            if(isAutoPlaying) { stopAutoBattle(); } 
+            else {
+                isAutoPlaying = true;
+                const nextBtn = document.getElementById('next-turn-btn');
+                nextBtn.innerText = "자동 연산 중지";
+                nextBtn.style.background = "linear-gradient(135deg, #ff4757, #ff6b81)"; nextBtn.style.color = "#fff";
+                executeTurn();
+                autoBattleInterval = setInterval(executeTurn, battleSpeedMs);
+            }
+        }
+
+        function stopAutoBattle() {
+            isAutoPlaying = false; clearInterval(autoBattleInterval);
+            const nextBtn = document.getElementById('next-turn-btn');
+            if(nextBtn && nextBtn.innerText !== "교전 마감") {
+                nextBtn.innerText = "자동 전투 시작";
+                nextBtn.style.background = "linear-gradient(135deg, #ffa502, #ff7f50)"; nextBtn.style.color = "#000";
+            }
+        }
+
+        function skipInstantBattle() {
+            stopAutoBattle();
+            addLog("⚡ [SYSTEM] 초고속 매트릭스 압축 연산 스킵 프로토콜 가동.", "var(--rarity-legendary)");
+            let limitLoop = 0;
+            while(limitLoop < 1000) {
+                executeTurn(true); 
+                const enemyAlive = currentBattle.enemyTeam.some(e => e.hp > 0);
+                const playerAlive = currentBattle.playerTeam.some(p => p.hp > 0);
+                if(!enemyAlive || !playerAlive) break;
+                limitLoop++;
+            }
+        }
+
+        function startBattle(stageOrTower) {
+            stopAutoBattle();
+            setBattleSpeed(1);
+
+            const activeSynergies = checkSquadSynergy();
+            const globalMasteryAtkMod = getMasteryAtkMultiplier(); // 전역 도감 공격 버프 확보
+
+            const playerActive = [];
+            for(let i = 0; i < 3; i++) {
+                if(formation[i]) {
+                    const charData = { ...formation[i] };
+                    charData.instanceId = 'player_' + i;
+                    charData.isEnemy = false;
+                    
+                    if(charData.type === slotRecommendedType[i]) {
+                        charData.hp = Math.round(charData.hp * 1.05); charData.atk = Math.round(charData.atk * 1.05);
+                    }
+                    if(charData.gear.weapon) charData.atk += 15;
+                    if(charData.gear.armor) charData.hp += 60;
+                    if(charData.gear.weapon && charData.gear.armor) charData.atk += 10;
+
+                    if (activeSynergies.includes(charData.element)) {
+                        charData.atk = Math.round(charData.atk * 1.15);
+                    }
+
+                    // [수집가 도감 마스터리 데이터 최종 증폭 가산 연산식 통합]
+                    charData.atk = Math.round(charData.atk * globalMasteryAtkMod);
+
+                    charData.maxHp = charData.hp;
+                    playerActive.push(charData);
+                }
+            }
+
+            if(playerActive.length === 0) { alert("출전시킬 전투 전술 스쿼드가 공백 상태입니다."); switchScreen('character-screen'); return; }
+
+            switchScreen('battle-screen');
+            
+            const leaveBtn = document.getElementById('leave-battle-btn');
+            leaveBtn.innerText = "작전 이탈"; leaveBtn.style.backgroundColor = "#161f2b"; leaveBtn.style.color = "#fff";
+            leaveBtn.onclick = cancelBattle;
+
+            if(stageOrTower === true) {
+                isTowerBattle = true;
+                let flr = currentTowerFloor;
+                document.getElementById('battle-log-box').innerHTML = `<div class="log-line" style="color:var(--rarity-epic)">[SYSTEM] 코어 레이어 구조 분석 대응 링크 동기화 개시.</div>`;
+                
+                currentBattle.playerTeam = playerActive;
+                currentBattle.enemyTeam = [
+                    { instanceId: 'enemy_0', isEnemy: true, name: `데이터 웜-α`, hp: 120 + (flr * 65), maxHp: 120 + (flr * 65), atk: 12 + (flr * 5), element: 'CYBER', rarity: '레어', level: flr, star: 0 },
+                    { instanceId: 'enemy_1', isEnemy: true, name: `인덱싱 에러-β`, hp: 100 + (flr * 55), maxHp: 100 + (flr * 55), atk: 15 + (flr * 5), element: 'TECH', rarity: '레어', level: flr, star: 0 }
+                ];
+            } else {
+                isTowerBattle = false;
+                currentBattle.stage = stageOrTower;
+                document.getElementById('battle-log-box').innerHTML = `<div class="log-line" style="color:var(--neon-gold)">[SYSTEM] 메인 안보 섹터 1 - ${stageOrTower} 연산 돌입.</div>`;
+                
+                currentBattle.playerTeam = playerActive;
+                currentBattle.enemyTeam = [
+                    { instanceId: 'enemy_0', isEnemy: true, name: `기동 경비 유닛-${stageOrTower}`, hp: 90 + (stageOrTower * 45), maxHp: 90 + (stageOrTower * 45), atk: 10 + (stageOrTower * 3), element: 'BIO', rarity: '커먼', level: stageOrTower, star: 0 },
+                    { instanceId: 'enemy_1', isEnemy: true, name: `센서 게이트-${stageOrTower}`, hp: 75 + (stageOrTower * 40), maxHp: 75 + (stageOrTower * 40), atk: 12 + (stageOrTower * 3), element: 'TECH', rarity: '커먼', level: stageOrTower, star: 0 }
+                ];
+            }
+            
+            currentBattle.turnCount = 1;
+            buildTurnOrder();
+
+            const nextBtn = document.getElementById('next-turn-btn');
+            nextBtn.disabled = false; nextBtn.innerText = "자동 전투 시작";
+            nextBtn.style.background = "linear-gradient(135deg, #ffa502, #ff7f50)"; nextBtn.style.color = "#000";
+
+            updateAnnouncer();
+            buildBattleFieldsHTML();
+        }
+
+        function buildTurnOrder() {
+            currentBattle.turnOrder = [];
+            const pAlive = currentBattle.playerTeam.filter(p => p.hp > 0);
+            const eAlive = currentBattle.enemyTeam.filter(e => e.hp > 0);
+            const maxLen = Math.max(pAlive.length, eAlive.length);
+            for(let i = 0; i < maxLen; i++) {
+                if(pAlive[i]) currentBattle.turnOrder.push(pAlive[i]);
+                if(eAlive[i]) currentBattle.turnOrder.push(eAlive[i]);
+            }
+            currentBattle.currentOrderIndex = 0;
+        }
+
+        function updateAnnouncer(customMessage = null) {
+            const announcer = document.getElementById('turn-announcer');
+            if(!announcer) return;
+            if(customMessage) { announcer.innerHTML = customMessage; return; }
+            const activeUnit = currentBattle.turnOrder[currentBattle.currentOrderIndex];
+            if(activeUnit) {
+                announcer.innerHTML = activeUnit.isEnemy ? `🔶 ENEMY [${activeUnit.name}] 전술 기동` : `🔷 PLAYER [${activeUnit.name}] 엑세스 상태`;
+            }
+        }
+
+        function buildBattleFieldsHTML() {
+            const pField = document.getElementById('player-team-field');
+            const eField = document.getElementById('enemy-team-field');
+            if(!pField || !eField) return;
+            pField.innerHTML = '';
+            
+            currentBattle.playerTeam.forEach(u => {
+                const card = document.createElement('div');
+                card.className = `unit-card ${getRankClass(u.rarity)}`;
+                card.id = `card-${u.instanceId}`;
+                const hpPct = (u.hp / u.maxHp) * 100;
+                let starLabel = u.star > 0 ? `<span class="star-badge">★+${u.star}</span>` : '';
+                
+                card.innerHTML = `
+                    <div class="skill-effect-layer" id="fx-layer-${u.instanceId}"></div>
+                    <div class="unit-name-row">
+                        <span><small class="rank-badge ${getRankBgClass(u.rarity)}">${u.rarity}</small> ${u.name}${starLabel}</span>
+                        <span class="elem-badge elem-${u.element}">${u.element}</span>
+                    </div>
+                    <div style="font-size:0.75rem; color:var(--text-muted)">클래스: ${u.type} | 화력: ${u.atk}</div>
+                    <div class="hp-container">
+                        <div class="hp-text" id="hp-text-${u.instanceId}">${u.hp} / ${u.maxHp}</div>
+                        <div class="hp-bar-main" id="bar-main-${u.instanceId}" style="width: ${hpPct}%;"></div>
+                        <div class="hp-bar-shadow" id="bar-shadow-${u.instanceId}" style="width: ${hpPct}%;"></div>
+                    </div>
+                `;
+                pField.appendChild(card);
+            });
+
+            eField.innerHTML = '';
+            currentBattle.enemyTeam.forEach(u => {
+                const card = document.createElement('div');
+                card.className = `unit-card ${getRankClass(u.rarity)}`;
+                card.id = `card-${u.instanceId}`;
+                const hpPct = (u.hp / u.maxHp) * 100;
+                card.innerHTML = `
+                    <div class="skill-effect-layer" id="fx-layer-${u.instanceId}"></div>
+                    <div class="unit-name-row">
+                        <span>${u.name}</span>
+                        <span class="elem-badge elem-${u.element}">${u.element}</span>
+                    </div>
+                    <div style="font-size:0.75rem; color:var(--text-muted)">ATK: ${u.atk}</div>
+                    <div class="hp-container">
+                        <div class="hp-text" id="hp-text-${u.instanceId}">${u.hp} / ${u.maxHp}</div>
+                        <div class="hp-bar-main" id="bar-main-${u.instanceId}" style="width: ${hpPct}%;"></div>
+                        <div class="hp-bar-shadow" id="bar-shadow-${u.instanceId}" style="width: ${hpPct}%;"></div>
+                    </div>
+                `;
+                eField.appendChild(card);
+            });
+            syncActiveTurnBorder();
+        }
+
+        function syncActiveTurnBorder() {
+            const activeUnit = currentBattle.turnOrder[currentBattle.currentOrderIndex];
+            document.querySelectorAll('.unit-card').forEach(c => c.classList.remove('active-turn'));
+            if(activeUnit && activeUnit.hp > 0) {
+                const targetCard = document.getElementById(`card-${activeUnit.instanceId}`);
+                if(targetCard) targetCard.classList.add('active-turn');
+            }
+        }
+
+        function updateAllUnitsHP_UI() {
+            currentBattle.playerTeam.forEach(u => updateSingleUnitHP(u));
+            currentBattle.enemyTeam.forEach(u => updateSingleUnitHP(u));
+        }
+
+        function updateSingleUnitHP(unit) {
+            const mainBar = document.getElementById(`bar-main-${unit.instanceId}`);
+            const shadowBar = document.getElementById(`bar-shadow-${unit.instanceId}`);
+            const textEl = document.getElementById(`hp-text-${unit.instanceId}`);
+            const cardEl = document.getElementById(`card-${unit.instanceId}`);
+
+            if(!mainBar || !shadowBar) return;
+            const nextPct = Math.max(0, (unit.hp / unit.maxHp) * 100);
+            textEl.innerText = `${unit.hp} / ${unit.maxHp}`;
+
+            if(unit.hp <= 0 && cardEl) cardEl.style.opacity = '0.2';
+
+            mainBar.style.width = `${nextPct}%`;
+            shadowBar.style.width = `${nextPct}%`;
+        }
+
+        function executeTurn(isSkipMode = false) {
+            if(currentBattle.turnOrder.length === 0) buildTurnOrder();
+            let activeUnit = currentBattle.turnOrder[currentBattle.currentOrderIndex];
+            
+            while(activeUnit && activeUnit.hp <= 0) {
+                currentBattle.currentOrderIndex++;
+                if(currentBattle.currentOrderIndex >= currentBattle.turnOrder.length) { currentBattle.turnCount++; buildTurnOrder(); }
+                activeUnit = currentBattle.turnOrder[currentBattle.currentOrderIndex];
+            }
+            if(!activeUnit) return;
+
+            let affectedUnits = [];
+
+            if (!activeUnit.isEnemy) {
+                const aliveEnemies = currentBattle.enemyTeam.filter(e => e.hp > 0);
+                if (aliveEnemies.length > 0) {
+                    const target = aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)];
+                    let elemMod = getElementMultiplier(activeUnit.element, target.element);
+                    let baseDmg = activeUnit.atk;
+                    
+                    // [기동 연출 고도화 파트 - 크리티컬 버스트 상시 15% 난수 연산 모듈 탑재]
+                    let isCrit = Math.random() < 0.15;
+                    let critMultiplier = isCrit ? 1.5 : 1.0;
+
+                    if (activeUnit.type === '딜러' && currentBattle.turnCount % 3 === 0) {
+                        if(!isSkipMode) addLog(`💥 [스킬 발동] ${activeUnit.name} 전체 오버클럭 버스트 폭사`, "var(--rarity-legendary)");
+                        aliveEnemies.forEach(e => {
+                            let calculated = Math.round(baseDmg * 1.4 * getElementMultiplier(activeUnit.element, e.element) * critMultiplier);
+                            e.hp -= calculated; if(e.hp < 0) e.hp = 0;
+                            affectedUnits.push(e);
+                            if(!isSkipMode) triggerSkillVisualEffect(e.instanceId, isCrit ? "skill-flash-crit" : "skill-flash-burst");
+                        });
+                    } else if (activeUnit.type === '보조' && currentBattle.turnCount % 2 === 0) {
+                        const alivePlayers = currentBattle.playerTeam.filter(p => p.hp > 0);
+                        alivePlayers.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+                        const healTarget = alivePlayers[0];
+                        const healAmount = Math.round(activeUnit.atk * 1.1);
+                        healTarget.hp += healAmount; if(healTarget.hp > healTarget.maxHp) healTarget.hp = healTarget.maxHp;
+                        affectedUnits.push(healTarget);
+                        if(!isSkipMode) {
+                            addLog(`🔮 [스킬 프로토콜] ${activeUnit.name} ➔ ${healTarget.name} +${healAmount} 증폭 복구`, "var(--rarity-epic)");
+                            triggerSkillVisualEffect(healTarget.instanceId, "skill-flash-heal");
+                        }
+                    } else {
+                        let finalDmg = Math.round(baseDmg * elemMod * critMultiplier);
+                        target.hp -= finalDmg; if(target.hp < 0) target.hp = 0;
+                        affectedUnits.push(target);
+                        if(!isSkipMode) {
+                            let logColor = isCrit ? "var(--rarity-legendary)" : (elemMod > 1.0 ? "var(--rarity-uncommon)" : "#cbd5e1");
+                            let logText = isCrit ? `⚡⚡ [CRITICAL] ${activeUnit.name} ➔ ${target.name} [${finalDmg} 임팩트 피해]` : `⚔️ ${activeUnit.name} ➔ ${target.name} [${finalDmg} 피해]`;
+                            addLog(logText, logColor);
+                            if(isCrit) triggerSkillVisualEffect(target.instanceId, "skill-flash-crit");
+                        }
+                    }
+                }
+            } else {
+                const alivePlayers = currentBattle.playerTeam.filter(p => p.hp > 0);
+                if (alivePlayers.length > 0) {
+                    const target = alivePlayers[Math.floor(Math.random() * alivePlayers.length)];
+                    let elemMod = getElementMultiplier(activeUnit.element, target.element);
+                    let finalDmg = Math.round(activeUnit.atk * elemMod);
+                    
+                    target.hp -= finalDmg; if(target.hp < 0) target.hp = 0;
+                    affectedUnits.push(target);
+                    if(!isSkipMode) addLog(`⚠️ [경보] ${activeUnit.name} ➔ 아군 ${target.name} [${finalDmg} 인덱싱 피해]`, "var(--neon-red)");
+                }
+            }
+
+            currentBattle.currentOrderIndex++;
+            if(currentBattle.currentOrderIndex >= currentBattle.turnOrder.length) { currentBattle.turnCount++; buildTurnOrder(); }
+
+            if(!isSkipMode) {
+                affectedUnits.forEach(u => updateSingleUnitHP(u));
+                syncActiveTurnBorder(); updateAnnouncer();
+            }
+            checkBattleResult(isSkipMode);
+        }
+
+        function checkBattleResult(isSkipMode = false) {
+            const enemyAlive = currentBattle.enemyTeam.some(e => e.hp > 0);
+            const playerAlive = currentBattle.playerTeam.some(p => p.hp > 0);
+
+            if (!enemyAlive || !playerAlive) {
+                stopAutoBattle();
+                if(isSkipMode) updateAllUnitsHP_UI();
+            } else {
+                return;
+            }
+
+            if (!enemyAlive) {
+                let goldReward = 0;
+                let dnaReward = 0;
+                let gearDropped = null;
+
+                // 일일 미션 연산 카운트 트리거
+                triggerMissionProgress('battle');
+
+                if(isTowerBattle) {
+                    goldReward = 1500; dnaReward = 2;
+                    userGold += goldReward; userDna += dnaReward;
+                    currentTowerFloor++;
+                    openResultModal(true, goldReward, dnaReward, null, `하이퍼 코어 심도 레이어 해킹 완수`);
+                } else {
+                    goldReward = 700 + (currentBattle.stage * 100);
+                    if(Math.random() > 0.6) {
+                        if(Math.random() > 0.5) { myGears.weaponCount++; gearDropped = "⚔️ 하이테크 공격용 플러그인 무기 코어"; }
+                        else { myGears.armorCount++; gearDropped = "🛡️ 나노 전술 구조 배정 외갑 디스크"; }
+                    }
+                    userGold += goldReward;
+                    if(currentBattle.stage > clearedStage) clearedStage = currentBattle.stage;
+                    openResultModal(true, goldReward, dnaReward, gearDropped, `보안 섹터 1 - ${currentBattle.stage} 제어 프로토콜 확보`);
+                }
+                renderStageList(); endBattleState(true);
+            } else if (!playerAlive) {
+                openResultModal(false, 0, 0, null, "중추 방화벽 붕괴 - 패킷 강제 인덱싱 해제");
+                endBattleState(false);
+            }
+            updateCurrencyUI();
+        }
+
+        function openResultModal(isVictory, gold, dna, gear, subtitle) {
+            const modal = document.getElementById('result-modal');
+            const titleText = document.getElementById('result-title-text');
+            const subText = document.getElementById('result-subtitle');
+            const rewardContent = document.getElementById('result-reward-content');
+
+            subText.innerText = subtitle;
+            rewardContent.innerHTML = '';
+
+            if(isVictory) {
+                titleText.innerText = "MISSION SUCCESS";
+                titleText.className = "result-title victory";
+                
+                let html = `<div class="reward-item" style="color:var(--neon-gold)"><span>🪙 전술 정산 코인</span> <span>+${gold}</span></div>`;
+                if(dna > 0) { html += `<div class="reward-item" style="color:var(--rarity-epic)"><span>🧬 추출 유전자 파편</span> <span>+${dna}</span></div>`; }
+                if(gear) { html += `<div class="reward-item" style="color:var(--rarity-uncommon); border-top:1px dashed #22344a; padding-top:8px; margin-top:4px;"><span>🎁 소스 드롭 파일</span> <span>${gear}</span></div>`; }
+                rewardContent.innerHTML = html;
+            } else {
+                titleText.innerText = "LINK DISCONNECTED";
+                titleText.className = "result-title defeat";
+                rewardContent.innerHTML = `
+                    <div style="text-align:center; color:var(--neon-red); font-size:0.9rem; font-weight:bold; width:100%;">
+                        ⚠️ 잔여 가상 스쿼드 데이터가 전멸했습니다.<br>네트워크 복구 오버클럭 칩셋 가동이 추천됩니다.
+                    </div>`;
+            }
+
+            modal.style.display = 'flex';
+        }
+
+        function closeResultModal() {
+            document.getElementById('result-modal').style.display = 'none';
+            switchScreen('play-screen');
+        }
+
+        function endBattleState(isWin) {
+            const nextBtn = document.getElementById('next-turn-btn');
+            if(nextBtn) { nextBtn.disabled = true; nextBtn.innerText = "교전 종료"; nextBtn.style.background = "#06090d"; nextBtn.style.color = "var(--text-muted)"; }
+            const leaveBtn = document.getElementById('leave-battle-btn');
+            if(leaveBtn) {
+                leaveBtn.innerText = "로비 복귀"; leaveBtn.style.backgroundColor = isWin ? "var(--rarity-uncommon)" : "var(--neon-red)"; leaveBtn.style.color = "#000";
+                leaveBtn.onclick = function() { closeResultModal(); };
+            }
+        }
+
+        function cancelBattle() { if(confirm("시뮬레이션 가상 연결을 강제 종료하시겠습니까?")) { stopAutoBattle(); switchScreen('play-screen'); } }
+
+        function initGame() { renderStageList(); renderCharacterScreen(); updateCurrencyUI(); }
+
+        window.onload = initGame;
+    </script>
+</body>
+</html>
